@@ -48,6 +48,37 @@ export const auth = betterAuth({
             })
           }
         },
+        after: async (user) => {
+          try {
+            const admins = await db
+              .collection("user")
+              .find({ role: "admin" }, { projection: { _id: 1 } })
+              .toArray()
+            if (admins.length === 0) return
+
+            const now = new Date()
+            const roleLabel =
+              typeof user.role === "string" && user.role ? user.role : "seeker"
+            const display = user.name || user.email || "A new user"
+
+            await db.collection("notifications").insertMany(
+              admins.map((admin) => ({
+                recipient: admin._id,
+                recipientRole: "admin",
+                title: "New user registered",
+                message: `${display} joined HireLoop as a ${roleLabel}.`,
+                type: "user_registered",
+                link: "/dashboard/admin/users",
+                dedupeKey: `user-reg:${user.id}:${admin._id.toString()}`,
+                isRead: false,
+                createdAt: now,
+                updatedAt: now,
+              }))
+            )
+          } catch {
+            // Notification failures must never block registration
+          }
+        },
       },
     },
   },
