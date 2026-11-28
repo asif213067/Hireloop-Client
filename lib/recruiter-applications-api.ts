@@ -92,3 +92,34 @@ export async function updateRecruiterApplicationStatus(
     error: payload?.error || "Could not update application status",
   }
 }
+
+export type RecruiterRecentApplication = {
+  id: string
+  jobId: string
+  applicantId: string
+  applicantName: string
+  applicantImage: string | null
+  jobTitle: string
+  jobType: string
+  experience: string | null
+  status: ApplicationStatus
+  createdAt: string
+}
+
+export type RecruiterSummary = {
+  stats: {
+    totalJobPosts: number
+    totalApplicants: number
+    activeJobs: number
+    closedJobs: number
+  }
+  recent: RecruiterRecentApplication[]
+}
+
+export async function fetchRecruiterSummary(): Promise<RecruiterSummary | null> {
+  const res = await apiRequest("/api/recruiter/applications/summary")
+  if (res.status === 200 && res.data) {
+    return res.data as RecruiterSummary
+  }
+  return null
+}

@@ -3,6 +3,53 @@ import type {
   ProfessionalProfile,
 } from "@/components/dashboard/seeker/settings/types"
 
+export type CompanyProfile = {
+  name: string
+  logo: string
+  industry: string
+  size: string
+  location: string
+  website: string
+  description: string
+}
+
+export const COMPANY_INDUSTRIES = [
+  "Technology & Software",
+  "Finance & FinTech",
+  "Healthcare & Biotech",
+  "E-commerce & Retail",
+  "Education & EdTech",
+  "Media & Entertainment",
+  "Consulting & Agency",
+  "Manufacturing & Logistics",
+  "Other",
+] as const
+
+export const COMPANY_SIZES = [
+  "1-10 employees",
+  "11-50 employees",
+  "51-200 employees",
+  "201-500 employees",
+  "501-1,000 employees",
+  "1,000+ employees",
+] as const
+
+export function hasCompleteCompanyProfile(
+  company?: Partial<CompanyProfile> | null
+): boolean {
+  if (!company) return false
+  return Boolean(
+    company.name &&
+      company.name.trim().length >= 2 &&
+      company.industry &&
+      company.industry.trim().length >= 1 &&
+      company.size &&
+      company.size.trim().length >= 1 &&
+      company.location &&
+      company.location.trim().length >= 2
+  )
+}
+
 export type SeekerProfileData = ProfessionalProfile & {
   name: string
   email: string
@@ -10,6 +57,7 @@ export type SeekerProfileData = ProfessionalProfile & {
   phone: string
   city: string
   country: string
+  company?: CompanyProfile
 }
 
 export type PersonalProfilePayload = {
@@ -82,11 +130,42 @@ export async function saveProfessionalProfile(
   }
 }
 
+export async function saveCompanyProfile(
+  payload: CompanyProfile
+): Promise<{ ok: boolean; company?: CompanyProfile; error?: string }> {
+  const res = await apiRequest("/api/account/profile/company", {
+    method: "PUT",
+    body: payload,
+  })
+  const data = res.data as {
+    company?: CompanyProfile
+    error?: string
+  } | null
+
+  if (res.status === 200 && data?.company) {
+    return { ok: true, company: data.company }
+  }
+  if (res.status === 429) {
+    return {
+      ok: false,
+      error: "Too many update requests. Please wait a moment and try again.",
+    }
+  }
+  return {
+    ok: false,
+    error: data?.error || "Could not save company information.",
+  }
+}
+
 export async function uploadProfileAvatar(
-  file: File
+  file: File,
+  target: "avatar" | "company-logo" = "avatar"
 ): Promise<{ ok: boolean; imageUrl?: string; error?: string }> {
   const formData = new FormData()
   formData.append("image", file)
+  if (target === "company-logo") {
+    formData.append("target", "company-logo")
+  }
 
   try {
     const res = await fetch("/api/profile/avatar", {

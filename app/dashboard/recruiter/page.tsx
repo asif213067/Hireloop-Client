@@ -1,20 +1,15 @@
 import type { Metadata } from "next"
 
+import { RecruiterOverview } from "@/components/dashboard/recruiter/recruiter-overview"
 import { requireRole } from "@/lib/session"
 
 export const metadata: Metadata = {
   title: "Recruiter dashboard",
+  robots: { index: false, follow: false },
 }
 
 export default async function RecruiterDashboardPage() {
-  await requireRole("recruiter")
+  const session = await requireRole("recruiter")
 
-  return (
-    <div>
-      <h1 className="text-2xl font-bold tracking-tight">Recruiter dashboard</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Dashboard content is coming next.
-      </p>
-    </div>
-  )
+  return <RecruiterOverview name={session.user.name} />
 }

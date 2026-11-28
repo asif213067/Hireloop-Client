@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { LockIcon } from "lucide-react"
+import { LockIcon, PencilIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { savePersonalProfile } from "@/lib/profile-api"
+import { cn } from "@/lib/utils"
 
 type PersonalInfoSectionProps = {
   name: string
@@ -24,6 +25,7 @@ type PersonalInfoSectionProps = {
   phone: string
   city: string
   country: string
+  requireEditMode?: boolean
   onProfileUpdated: (next: {
     name?: string
     image?: string | null
@@ -40,6 +42,7 @@ export function PersonalInfoSection({
   phone: initialPhone,
   city: initialCity,
   country: initialCountry,
+  requireEditMode = false,
   onProfileUpdated,
 }: PersonalInfoSectionProps) {
   const router = useRouter()
@@ -48,12 +51,25 @@ export function PersonalInfoSection({
   const [phone, setPhone] = useState(initialPhone)
   const [city, setCity] = useState(initialCity)
   const [country, setCountry] = useState(initialCountry)
+  const [isEditing, setIsEditing] = useState(!requireEditMode)
   const [savingProfile, setSavingProfile] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
 
+  const canEdit = !requireEditMode || isEditing
+
+  function handleCancel() {
+    setFullName(name)
+    setPhone(initialPhone)
+    setCity(initialCity)
+    setCountry(initialCountry)
+    if (requireEditMode) {
+      setIsEditing(false)
+    }
+  }
+
   async function handleUpdateProfile(e: React.FormEvent) {
     e.preventDefault()
-    if (savingProfile) return
+    if (savingProfile || !canEdit) return
     const trimmedName = fullName.trim()
     if (trimmedName.length < 2 || trimmedName.length > 80) {
       toast.error("Full name must be 2 to 80 characters.")
@@ -79,6 +95,9 @@ export function PersonalInfoSection({
       setCity(result.personal.city)
       setCountry(result.personal.country)
       onProfileUpdated(result.personal)
+      if (requireEditMode) {
+        setIsEditing(false)
+      }
       toast.success("Personal information updated")
       router.refresh()
     } finally {
@@ -86,15 +105,35 @@ export function PersonalInfoSection({
     }
   }
 
+  const fieldClass = cn(
+    inputClass,
+    !canEdit && "cursor-default bg-input/30 text-foreground/90 disabled:opacity-80"
+  )
+
   return (
     <section className={cardClass}>
-      <h2 className="text-lg font-semibold text-foreground">
-        Personal Information
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-foreground">
+          Personal Information
+        </h2>
+        {requireEditMode && !isEditing && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsEditing(true)}
+            className="h-9 rounded-lg border-border bg-background/60 px-3.5 text-xs font-medium"
+          >
+            <PencilIcon aria-hidden className="mr-1.5 size-3.5" />
+            Edit
+          </Button>
+        )}
+      </div>
 
       <AvatarUploader
         name={fullName || name}
         image={image ?? null}
+        disabled={!canEdit || savingProfile}
         onUploaded={(imageUrl) => onProfileUpdated({ image: imageUrl })}
       />
 
@@ -109,8 +148,10 @@ export function PersonalInfoSection({
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
+              readOnly={!canEdit}
+              disabled={!canEdit || savingProfile}
               placeholder="Your full name"
-              className={inputClass}
+              className={fieldClass}
             />
           </div>
 
@@ -140,8 +181,10 @@ export function PersonalInfoSection({
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
+              readOnly={!canEdit}
+              disabled={!canEdit || savingProfile}
               placeholder="+1 (555) 234-5678"
-              className={inputClass}
+              className={fieldClass}
             />
           </div>
 
@@ -155,8 +198,10 @@ export function PersonalInfoSection({
                 type="text"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
+                readOnly={!canEdit}
+                disabled={!canEdit || savingProfile}
                 placeholder="San Francisco"
-                className={inputClass}
+                className={fieldClass}
               />
             </div>
             <div>
@@ -168,8 +213,10 @@ export function PersonalInfoSection({
                 type="text"
                 value={country}
                 onChange={(e) => setCountry(e.target.value)}
+                readOnly={!canEdit}
+                disabled={!canEdit || savingProfile}
                 placeholder="United States"
-                className={inputClass}
+                className={fieldClass}
               />
             </div>
           </div>
@@ -178,13 +225,36 @@ export function PersonalInfoSection({
         <Separator />
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="submit"
-            disabled={savingProfile}
-            className="h-10 rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-white/90"
-          >
-            {savingProfile ? "Saving..." : "Update Profile"}
-          </Button>
+          {requireEditMode ? (
+            isEditing && (
+              <>
+                <Button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="h-10 rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-white/90"
+                >
+                  {savingProfile ? "Saving..." : "Save Changes"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleCancel}
+                  disabled={savingProfile}
+                  className="h-10 rounded-lg border-border bg-background/60 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </Button>
+              </>
+            )
+          ) : (
+            <Button
+              type="submit"
+              disabled={savingProfile}
+              className="h-10 rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-white/90"
+            >
+              {savingProfile ? "Saving..." : "Update Profile"}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

@@ -37,6 +37,9 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  const target = formData.get("target")
+  const isCompanyLogo = target === "company-logo"
+
   const file = formData.get("image")
   if (!(file instanceof File)) {
     return NextResponse.json(
@@ -103,7 +106,7 @@ export async function POST(request: NextRequest) {
       { _id: new ObjectId(session.user.id) },
       {
         $set: {
-          image: uploadedUrl,
+          ...(isCompanyLogo ? { "company.logo": uploadedUrl } : { image: uploadedUrl }),
           updatedAt: new Date(),
         },
       }

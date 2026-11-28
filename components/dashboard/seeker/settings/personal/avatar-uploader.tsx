@@ -11,6 +11,9 @@ import { uploadProfileAvatar } from "@/lib/profile-api"
 type AvatarUploaderProps = {
   name: string
   image: string | null
+  target?: "avatar" | "company-logo"
+  buttonLabel?: string
+  disabled?: boolean
   onUploaded: (imageUrl: string) => void
 }
 
@@ -25,6 +28,9 @@ const ALLOWED_IMAGE_TYPES = new Set([
 export function AvatarUploader({
   name,
   image,
+  target = "avatar",
+  buttonLabel = "Update Profile Image",
+  disabled = false,
   onUploaded,
 }: AvatarUploaderProps) {
   const router = useRouter()
@@ -33,7 +39,7 @@ export function AvatarUploader({
   const [uploading, setUploading] = useState(false)
 
   function handleButtonClick() {
-    if (uploading) return
+    if (uploading || disabled) return
     fileInputRef.current?.click()
   }
 
@@ -58,16 +64,18 @@ export function AvatarUploader({
     setUploading(true)
 
     try {
-      const result = await uploadProfileAvatar(file)
+      const result = await uploadProfileAvatar(file, target)
       if (!result.ok || !result.imageUrl) {
         setAvatarUrl(previousUrl)
-        toast.error(result.error || "Failed to upload profile image.")
+        toast.error(result.error || "Failed to upload image.")
         return
       }
 
       setAvatarUrl(result.imageUrl)
       onUploaded(result.imageUrl)
-      toast.success("Profile image updated")
+      toast.success(
+        target === "company-logo" ? "Company logo updated" : "Profile image updated"
+      )
       router.refresh()
     } finally {
       URL.revokeObjectURL(previewUrl)
@@ -95,10 +103,10 @@ export function AvatarUploader({
           variant="outline"
           size="sm"
           onClick={handleButtonClick}
-          disabled={uploading}
+          disabled={uploading || disabled}
           className="h-9 rounded-lg border-border bg-background/60 px-3.5 text-xs font-medium"
         >
-          {uploading ? "Uploading..." : "Update Profile Image"}
+          {uploading ? "Uploading..." : buttonLabel}
         </Button>
         <p className="text-xs text-muted-foreground">
           JPG, GIF, PNG or WebP. Max size of 5MB.

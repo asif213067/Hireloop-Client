@@ -327,6 +327,12 @@ export function JobForm({ jobId }: { jobId?: string }) {
     }
 
     if (status === 403) {
+      if (isRecord(data) && data.error === "Company profile required") {
+        failWith(
+          "Please complete your company information in Settings before posting a job."
+        )
+        return
+      }
       if (isRecord(data) && data.error === "Monthly job posting limit reached") {
         failWith(
           "Monthly job posting limit reached (5 jobs/mo on Free). Upgrade to Pro for unlimited job postings."
