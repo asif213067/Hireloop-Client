@@ -1,20 +1,14 @@
 import type { Metadata } from "next"
 
+import { AdminOverview } from "@/components/dashboard/admin/admin-overview"
 import { requireRole } from "@/lib/session"
 
 export const metadata: Metadata = {
-  title: "Admin dashboard",
+  title: "Admin Dashboard",
 }
 
 export default async function AdminDashboardPage() {
   await requireRole("admin")
 
-  return (
-    <div>
-      <h1 className="text-2xl font-bold tracking-tight">Admin dashboard</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Dashboard content is coming next.
-      </p>
-    </div>
-  )
+  return <AdminOverview />
 }

@@ -72,6 +72,7 @@ const FOOTER_COLUMNS: FooterColumn[] = [
   {
     title: "Resources",
     links: [
+      { label: "About Us", comingSoon: true },
       { label: "Brand Guideline", comingSoon: true },
       { label: "Newsroom", comingSoon: true },
     ],
