@@ -91,7 +91,7 @@ export function getDashboardNav(role: Role): DashboardNav {
               label: "Users",
               href: "/dashboard/admin/users",
               icon: UsersIcon,
-              enabled: false,
+              enabled: true,
             },
             {
               label: "Companies",
@@ -103,7 +103,7 @@ export function getDashboardNav(role: Role): DashboardNav {
               label: "Jobs",
               href: "/dashboard/admin/jobs",
               icon: BriefcaseIcon,
-              enabled: false,
+              enabled: true,
             },
             {
               label: "Payments",

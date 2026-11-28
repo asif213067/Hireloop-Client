@@ -1,5 +1,15 @@
 import { apiRequest } from "@/lib/api"
 
+// Single configurable page size for Admin Users & Jobs tables
+export const ADMIN_PAGE_SIZE = 15
+
+export type AdminPaginationMeta = {
+  page: number
+  pageSize: number
+  totalItems: number
+  totalPages: number
+}
+
 export type AdminOverviewSummary = {
   totalUsers: number
   totalRecruiters: number
@@ -48,4 +58,163 @@ export async function fetchAdminOverview(): Promise<AdminOverviewData | null> {
     }
   }
   return null
+}
+
+export type AdminUserRoleFilter = "all" | "seeker" | "recruiter"
+
+export type AdminUserItem = {
+  id: string
+  name: string
+  email: string
+  image: string | null
+  role: "seeker" | "recruiter" | "admin"
+  suspended: boolean
+  createdAt: string
+}
+
+export type AdminUsersSummary = {
+  totalUsers: number
+  totalActiveUsers: number
+  totalRecruiters: number
+  suspendedAccounts: number
+  newSignups24h: number
+}
+
+export type AdminUsersResponse = {
+  summary: AdminUsersSummary
+  pagination: AdminPaginationMeta
+  users: AdminUserItem[]
+}
+
+export async function fetchAdminUsers(params?: {
+  role?: AdminUserRoleFilter
+  page?: number
+  pageSize?: number
+}): Promise<AdminUsersResponse | null> {
+  const role = params?.role ?? "all"
+  const page = params?.page ?? 1
+  const pageSize = params?.pageSize ?? ADMIN_PAGE_SIZE
+
+  const query = new URLSearchParams({
+    role,
+    page: String(page),
+    pageSize: String(pageSize),
+  })
+  const res = await apiRequest(`/api/admin/users?${query.toString()}`)
+  const data = res.data as Partial<AdminUsersResponse> | null
+  if (
+    res.status === 200 &&
+    data &&
+    data.summary &&
+    data.pagination &&
+    Array.isArray(data.users)
+  ) {
+    return {
+      summary: data.summary,
+      pagination: data.pagination,
+      users: data.users,
+    }
+  }
+  return null
+}
+
+export async function updateAdminUserRole(
+  userId: string,
+  role: "seeker" | "recruiter"
+): Promise<AdminUserItem | null> {
+  const res = await apiRequest(
+    `/api/admin/users/${encodeURIComponent(userId)}/role`,
+    { method: "PATCH", body: { role } }
+  )
+  const data = res.data as { user?: AdminUserItem } | null
+  return res.status === 200 && data?.user ? data.user : null
+}
+
+export async function updateAdminUserStatus(
+  userId: string,
+  suspended: boolean
+): Promise<AdminUserItem | null> {
+  const res = await apiRequest(
+    `/api/admin/users/${encodeURIComponent(userId)}/status`,
+    { method: "PATCH", body: { suspended } }
+  )
+  const data = res.data as { user?: AdminUserItem } | null
+  return res.status === 200 && data?.user ? data.user : null
+}
+
+export async function deleteAdminUser(userId: string): Promise<boolean> {
+  const res = await apiRequest(
+    `/api/admin/users/${encodeURIComponent(userId)}`,
+    { method: "DELETE" }
+  )
+  return res.status === 204
+}
+
+export type AdminJobStatusFilter = "all" | "active" | "closed"
+
+export type AdminJobItem = {
+  id: string
+  refCode: string
+  title: string
+  companyName: string
+  category: string
+  jobType: string
+  isRemote: boolean
+  status: "active" | "closed"
+  createdAt: string
+}
+
+export type AdminJobsSummary = {
+  totalJobs: number
+  activeCount: number
+  closedCount: number
+  engagementRate: number
+  jobsWithApps: number
+  avgDaysOpen: number
+  totalApplications: number
+  applications30d: number
+}
+
+export type AdminJobsResponse = {
+  summary: AdminJobsSummary
+  pagination: AdminPaginationMeta
+  jobs: AdminJobItem[]
+}
+
+export async function fetchAdminJobs(params: {
+  status: AdminJobStatusFilter
+  category: string
+  page?: number
+  pageSize?: number
+}): Promise<AdminJobsResponse | null> {
+  const query = new URLSearchParams({
+    status: params.status,
+    category: params.category,
+    page: String(params.page ?? 1),
+    pageSize: String(params.pageSize ?? ADMIN_PAGE_SIZE),
+  })
+  const res = await apiRequest(`/api/admin/jobs?${query.toString()}`)
+  const data = res.data as Partial<AdminJobsResponse> | null
+  if (
+    res.status === 200 &&
+    data &&
+    data.summary &&
+    data.pagination &&
+    Array.isArray(data.jobs)
+  ) {
+    return {
+      summary: data.summary,
+      pagination: data.pagination,
+      jobs: data.jobs,
+    }
+  }
+  return null
+}
+
+export async function deleteAdminJob(jobId: string): Promise<boolean> {
+  const res = await apiRequest(
+    `/api/admin/jobs/${encodeURIComponent(jobId)}`,
+    { method: "DELETE" }
+  )
+  return res.status === 204
 }
