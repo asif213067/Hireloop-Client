@@ -6,7 +6,7 @@ import { toast } from "sonner"
 
 import { UserAvatar } from "@/components/shared/user-avatar"
 import { Button } from "@/components/ui/button"
-import { uploadProfileAvatar } from "@/lib/profile-api"
+import { removeProfileAvatar, uploadProfileAvatar } from "@/lib/profile-api"
 
 type AvatarUploaderProps = {
   name: string
@@ -14,7 +14,9 @@ type AvatarUploaderProps = {
   target?: "avatar" | "company-logo"
   buttonLabel?: string
   disabled?: boolean
+  allowRemove?: boolean
   onUploaded: (imageUrl: string) => void
+  onRemoved?: () => void
 }
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024
@@ -31,16 +33,37 @@ export function AvatarUploader({
   target = "avatar",
   buttonLabel = "Update Profile Image",
   disabled = false,
+  allowRemove = false,
   onUploaded,
+  onRemoved,
 }: AvatarUploaderProps) {
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(image)
   const [uploading, setUploading] = useState(false)
+  const [removing, setRemoving] = useState(false)
 
   function handleButtonClick() {
-    if (uploading || disabled) return
+    if (uploading || removing || disabled) return
     fileInputRef.current?.click()
+  }
+
+  async function handleRemove() {
+    if (uploading || removing || disabled || !avatarUrl) return
+    setRemoving(true)
+    try {
+      const result = await removeProfileAvatar()
+      if (!result.ok) {
+        toast.error(result.error || "Failed to remove profile image.")
+        return
+      }
+      setAvatarUrl(null)
+      onRemoved?.()
+      toast.success("Profile image removed")
+      router.refresh()
+    } finally {
+      setRemoving(false)
+    }
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -98,16 +121,30 @@ export function AvatarUploader({
           onChange={handleFileChange}
           className="hidden"
         />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleButtonClick}
-          disabled={uploading || disabled}
-          className="h-9 rounded-lg border-border bg-background/60 px-3.5 text-xs font-medium"
-        >
-          {uploading ? "Uploading..." : buttonLabel}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleButtonClick}
+            disabled={uploading || removing || disabled}
+            className="h-9 rounded-lg border-border bg-background/60 px-3.5 text-xs font-medium"
+          >
+            {uploading ? "Uploading..." : buttonLabel}
+          </Button>
+          {allowRemove && avatarUrl && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRemove}
+              disabled={uploading || removing || disabled}
+              className="h-9 rounded-lg border-border bg-background/60 px-3.5 text-xs font-medium text-destructive hover:text-destructive"
+            >
+              {removing ? "Removing..." : "Remove Photo"}
+            </Button>
+          )}
+        </div>
         <p className="text-xs text-muted-foreground">
           JPG, GIF, PNG or WebP. Max size of 5MB.
         </p>

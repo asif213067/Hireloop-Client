@@ -168,8 +168,7 @@ export function getDashboardNav(role: Role): DashboardNav {
         label: "Settings",
         href: `/dashboard/${role}/settings`,
         icon: SettingsIcon,
-        // Admin settings are not built yet
-        enabled: role !== "admin",
+        enabled: true,
       },
     ],
   }

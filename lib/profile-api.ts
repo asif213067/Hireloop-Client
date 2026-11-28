@@ -193,3 +193,33 @@ export async function uploadProfileAvatar(
     }
   }
 }
+
+export async function removeProfileAvatar(): Promise<{
+  ok: boolean
+  error?: string
+}> {
+  try {
+    const res = await fetch("/api/profile/avatar", {
+      method: "DELETE",
+    })
+
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean
+      error?: string
+    } | null
+
+    if (res.ok && data?.ok) {
+      return { ok: true }
+    }
+
+    return {
+      ok: false,
+      error: data?.error || "Failed to remove profile image.",
+    }
+  } catch {
+    return {
+      ok: false,
+      error: "Network error while removing profile image.",
+    }
+  }
+}

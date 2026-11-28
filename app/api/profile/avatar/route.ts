@@ -120,3 +120,33 @@ export async function POST(request: NextRequest) {
     )
   }
 }
+
+export async function DELETE() {
+  const session = await getSession()
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
+  if (!ObjectId.isValid(session.user.id)) {
+    return NextResponse.json({ error: "Invalid user session" }, { status: 400 })
+  }
+
+  try {
+    await db.collection("user").updateOne(
+      { _id: new ObjectId(session.user.id) },
+      {
+        $set: {
+          image: null,
+          updatedAt: new Date(),
+        },
+      }
+    )
+
+    return NextResponse.json({ ok: true })
+  } catch {
+    return NextResponse.json(
+      { error: "Could not remove profile image. Please try again." },
+      { status: 500 }
+    )
+  }
+}
