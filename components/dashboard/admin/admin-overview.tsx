@@ -20,6 +20,7 @@ import {
   type AdminOverviewData,
 } from "@/lib/admin-api"
 import { cn } from "@/lib/utils"
+import Link from "next/link"
 
 function formatCurrency(cents: number, currency = "usd"): string {
   return new Intl.NumberFormat("en-US", {
@@ -266,15 +267,12 @@ export function AdminOverview() {
           <h2 className="text-base font-semibold text-foreground sm:text-lg">
             Recent Subscription Transactions
           </h2>
-          <button
-            type="button"
-            onClick={() =>
-              toast("Full payments log will be available in the Payments tab.")
-            }
+          <Link
+            href="/dashboard/admin/payments"
             className="cursor-pointer text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             View All Activity
-          </button>
+          </Link>
         </div>
 
         {recentTransactions.length === 0 ? (

@@ -32,6 +32,7 @@ export type AdminTransaction = {
   userImage: string | null
   companyName: string
   planName: string
+  paymentMethod?: string
   amountCents: number
   currency: string
   status: string
@@ -311,6 +312,49 @@ export async function fetchAdminCompanyDetail(
     return {
       company: data.company,
       jobs: data.jobs,
+    }
+  }
+  return null
+}
+
+export type AdminPaymentPlanFilter = "all" | "monthly" | "yearly"
+
+export type AdminPaymentsSummary = {
+  totalRevenueCents: number
+  monthlyRevenueCents: number
+  activeProUsers: number
+  activeYearlyUsers: number
+}
+
+export type AdminPaymentsResponse = {
+  summary: AdminPaymentsSummary
+  pagination: AdminPaginationMeta
+  transactions: AdminTransaction[]
+}
+
+export async function fetchAdminPayments(params: {
+  plan: AdminPaymentPlanFilter
+  page?: number
+  pageSize?: number
+}): Promise<AdminPaymentsResponse | null> {
+  const query = new URLSearchParams({
+    plan: params.plan,
+    page: String(params.page ?? 1),
+    pageSize: String(params.pageSize ?? ADMIN_PAGE_SIZE),
+  })
+  const res = await apiRequest(`/api/admin/payments?${query.toString()}`)
+  const data = res.data as Partial<AdminPaymentsResponse> | null
+  if (
+    res.status === 200 &&
+    data &&
+    data.summary &&
+    data.pagination &&
+    Array.isArray(data.transactions)
+  ) {
+    return {
+      summary: data.summary,
+      pagination: data.pagination,
+      transactions: data.transactions,
     }
   }
   return null

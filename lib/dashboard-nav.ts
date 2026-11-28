@@ -109,7 +109,7 @@ export function getDashboardNav(role: Role): DashboardNav {
               label: "Payments",
               href: "/dashboard/admin/payments",
               icon: CreditCardIcon,
-              enabled: false,
+              enabled: true,
             },
           ]
         : []),
