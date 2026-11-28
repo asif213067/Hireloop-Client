@@ -97,7 +97,7 @@ export function getDashboardNav(role: Role): DashboardNav {
               label: "Companies",
               href: "/dashboard/admin/companies",
               icon: Building2Icon,
-              enabled: false,
+              enabled: true,
             },
             {
               label: "Jobs",

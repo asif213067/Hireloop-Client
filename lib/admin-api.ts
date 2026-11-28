@@ -218,3 +218,100 @@ export async function deleteAdminJob(jobId: string): Promise<boolean> {
   )
   return res.status === 204
 }
+
+export type AdminCompanyStatusFilter = "all" | "active" | "suspended"
+
+export type AdminCompanyItem = {
+  id: string
+  name: string
+  logo: string
+  industry: string
+  size: string
+  location: string
+  website: string
+  description: string
+  ownerName: string
+  ownerEmail: string
+  ownerImage: string | null
+  suspended: boolean
+  jobsCount: number
+  createdAt: string
+}
+
+export type AdminCompaniesSummary = {
+  totalCompanies: number
+  activeCompanies: number
+  companiesWithJobs: number
+  recentlyAdded: number
+}
+
+export type AdminCompaniesResponse = {
+  summary: AdminCompaniesSummary
+  pagination: AdminPaginationMeta
+  companies: AdminCompanyItem[]
+}
+
+export type AdminCompanyJobItem = {
+  id: string
+  title: string
+  category: string
+  jobType: string
+  isRemote: boolean
+  status: "active" | "closed"
+  createdAt: string
+}
+
+export type AdminCompanyDetail = {
+  company: AdminCompanyItem
+  jobs: AdminCompanyJobItem[]
+}
+
+export async function fetchAdminCompanies(params: {
+  q: string
+  status: AdminCompanyStatusFilter
+  industry: string
+  page?: number
+  pageSize?: number
+}): Promise<AdminCompaniesResponse | null> {
+  const query = new URLSearchParams({
+    status: params.status,
+    industry: params.industry,
+    page: String(params.page ?? 1),
+    pageSize: String(params.pageSize ?? ADMIN_PAGE_SIZE),
+  })
+  if (params.q.trim()) {
+    query.set("q", params.q.trim())
+  }
+  const res = await apiRequest(`/api/admin/companies?${query.toString()}`)
+  const data = res.data as Partial<AdminCompaniesResponse> | null
+  if (
+    res.status === 200 &&
+    data &&
+    data.summary &&
+    data.pagination &&
+    Array.isArray(data.companies)
+  ) {
+    return {
+      summary: data.summary,
+      pagination: data.pagination,
+      companies: data.companies,
+    }
+  }
+  return null
+}
+
+export async function fetchAdminCompanyDetail(
+  companyId: string
+): Promise<AdminCompanyDetail | null> {
+  const res = await apiRequest(
+    `/api/admin/companies/${encodeURIComponent(companyId)}`
+  )
+  const data = res.data as Partial<AdminCompanyDetail> | null
+  if (res.status === 200 && data && data.company && Array.isArray(data.jobs)) {
+    return {
+      company: data.company,
+      jobs: data.jobs,
+    }
+  }
+  return null
+}
