@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
 import {
+  ArrowLeftIcon,
   BadgeCheckIcon,
   BriefcaseIcon,
   CalendarIcon,
+  ExternalLinkIcon,
   MapPinIcon,
   WalletIcon,
   type LucideIcon,
@@ -14,6 +16,7 @@ import { fetchPublicJob } from "@/lib/public-jobs"
 import { formatDate, formatCompensation, getJobTypeLabel } from "@/lib/jobs"
 import { ApplyButton } from "@/components/jobs/apply-button"
 import { SaveButton } from "@/components/jobs/save-button"
+import { UserAvatar } from "@/components/shared/user-avatar"
 
 type Params = Promise<{ id: string }>
 
@@ -116,6 +119,7 @@ export default async function Page({ params }: { params: Params }) {
         href="/jobs"
         className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
+        <ArrowLeftIcon aria-hidden className="size-4" />
         Back to all jobs
       </Link>
       <article className="mt-2">
@@ -186,7 +190,7 @@ export default async function Page({ params }: { params: Params }) {
               </DetailSection>
             </div>
           </div>
-          <aside>
+          <aside className="min-w-0 space-y-4">
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <h2 className="text-base font-semibold text-foreground">
                 Job Overview
@@ -210,6 +214,82 @@ export default async function Page({ params }: { params: Params }) {
               >
                 Back to all jobs
               </Link>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+              <h2 className="text-base font-semibold text-foreground">
+                About Company
+              </h2>
+              <div className="mt-3 flex min-w-0 items-center gap-3">
+                <UserAvatar
+                  name={job.company?.name || job.companyName}
+                  image={job.company?.logo || null}
+                  className="size-11 shrink-0 rounded-xl text-base"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {job.company?.name || job.companyName}
+                  </p>
+                  {job.company?.industry && (
+                    <p className="truncate text-xs text-muted-foreground">
+                      {job.company.industry}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {job.company ? (
+                <>
+                  <div className="mt-3">
+                    {job.company.industry && (
+                      <OverviewRow
+                        label="Industry"
+                        value={job.company.industry}
+                      />
+                    )}
+                    {job.company.size && (
+                      <OverviewRow label="Size" value={job.company.size} />
+                    )}
+                    {job.company.location && (
+                      <OverviewRow
+                        label="Location"
+                        value={job.company.location}
+                      />
+                    )}
+                    {job.company.website && (
+                      <div className="flex items-center justify-between gap-4 border-t border-border py-3 first:border-t-0">
+                        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                          Website
+                        </span>
+                        <a
+                          href={job.company.website}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-w-0 items-center gap-1 truncate text-right text-sm text-primary hover:underline"
+                        >
+                          <span className="truncate">
+                            {job.company.website.replace(/^https?:\/\//, "")}
+                          </span>
+                          <ExternalLinkIcon
+                            aria-hidden
+                            className="size-3.5 shrink-0"
+                          />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  {job.company.description && (
+                    <p className="mt-3 border-t border-border pt-3 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">
+                      {job.company.description}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Additional company details have not been provided yet.
+                </p>
+              )}
             </div>
           </aside>
         </div>

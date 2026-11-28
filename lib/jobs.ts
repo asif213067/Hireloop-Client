@@ -282,10 +282,21 @@ export type PublicJob = {
   createdAt: string
 }
 
-// Detail endpoint returns the same job plus the long-form sections
+export type PublicJobCompany = {
+  name: string
+  logo: string
+  industry: string
+  size: string
+  location: string
+  website: string
+  description: string
+}
+
+// Detail endpoint returns the same job plus the long-form sections and recruiter company info
 export type PublicJobDetail = PublicJob & {
   responsibilities: string
   requirements: string
+  company?: PublicJobCompany | null
 }
 
 // Counts of open jobs per type, used by the public filter panel
@@ -326,14 +337,35 @@ export function isPublicJob(value: unknown): value is PublicJob {
   )
 }
 
+function isPublicJobCompany(value: unknown): value is PublicJobCompany {
+  if (typeof value !== "object" || value === null) return false
+  const company = value as Record<string, unknown>
+
+  return (
+    typeof company.name === "string" &&
+    typeof company.logo === "string" &&
+    typeof company.industry === "string" &&
+    typeof company.size === "string" &&
+    typeof company.location === "string" &&
+    typeof company.website === "string" &&
+    typeof company.description === "string"
+  )
+}
+
 // Type guard for the detail payload, which adds the long-form sections
 export function isPublicJobDetail(value: unknown): value is PublicJobDetail {
   if (!isPublicJob(value)) return false
   const job = value as Record<string, unknown>
 
+  const validCompany =
+    job.company === undefined ||
+    job.company === null ||
+    isPublicJobCompany(job.company)
+
   return (
     typeof job.responsibilities === "string" &&
-    typeof job.requirements === "string"
+    typeof job.requirements === "string" &&
+    validCompany
   )
 }
 
