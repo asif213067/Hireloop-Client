@@ -1,6 +1,13 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
+import { CtaSection } from "@/components/landing/cta-section"
+import { FeaturesSection } from "@/components/landing/features-section"
 import { Hero } from "@/components/landing/hero"
+import {
+  LatestJobsSection,
+  LatestJobsSkeleton,
+} from "@/components/landing/latest-jobs-section"
 
 const title = "HireLoop – Find Your Dream Job Today"
 
@@ -45,5 +52,14 @@ export const metadata: Metadata = {
  * use an <h2>, because the hero already owns the page's single <h1>.
  */
 export default function Page() {
-  return <Hero />
+  return (
+    <>
+      <Hero />
+      <Suspense fallback={<LatestJobsSkeleton />}>
+        <LatestJobsSection />
+      </Suspense>
+      <FeaturesSection />
+      <CtaSection />
+    </>
+  )
 }

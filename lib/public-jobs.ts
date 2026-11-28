@@ -1,8 +1,10 @@
 // Server-side fetchers for the public jobs API; they never throw to the page
 
 import {
+  isLatestJobsResponse,
   isPublicJobDetail,
   isPublicJobsResponse,
+  type LatestJobsResponse,
   type PublicJobDetail,
   type PublicJobsResponse,
 } from "@/lib/jobs"
@@ -57,6 +59,35 @@ export async function fetchPublicJob(
     if (typeof data !== "object" || data === null) return null
     const job = (data as Record<string, unknown>).job
     return isPublicJobDetail(job) ? job : null
+  } catch {
+    return null
+  }
+}
+
+export async function fetchLatestPublicJobs(options?: {
+  headline?: string
+  skills?: string[]
+}): Promise<LatestJobsResponse | null> {
+  const baseUrl = getBaseUrl()
+  if (baseUrl === null) return null
+
+  const params = new URLSearchParams()
+  if (options?.headline?.trim()) {
+    params.set("headline", options.headline.trim())
+  }
+  if (options?.skills && options.skills.length > 0) {
+    params.set("skills", options.skills.slice(0, 15).join(","))
+  }
+
+  const query = params.toString()
+  const url = `${baseUrl}/api/public/jobs/latest${query ? `?${query}` : ""}`
+
+  try {
+    const response = await fetch(url, { cache: "no-store" })
+    if (!response.ok) return null
+
+    const data: unknown = await response.json()
+    return isLatestJobsResponse(data) ? data : null
   } catch {
     return null
   }

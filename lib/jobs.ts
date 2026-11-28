@@ -299,6 +299,17 @@ export type PublicJobDetail = PublicJob & {
   company?: PublicJobCompany | null
 }
 
+// Landing page job card payload: PublicJob + short summary
+export type LandingJob = PublicJob & {
+  summary: string
+}
+
+export type LatestJobsResponse = {
+  jobs: LandingJob[]
+  personalized: boolean
+  matchedCount: number
+}
+
 // Counts of open jobs per type, used by the public filter panel
 export type PublicJobTypeCounts = Record<JobType, number>
 
@@ -392,6 +403,24 @@ export function isPublicJobsResponse(
     typeof data.pageSize === "number" &&
     typeof data.totalPages === "number" &&
     isPublicJobTypeCounts(data.typeCounts)
+  )
+}
+
+export function isLatestJobsResponse(
+  value: unknown
+): value is LatestJobsResponse {
+  if (typeof value !== "object" || value === null) return false
+  const data = value as Record<string, unknown>
+
+  return (
+    Array.isArray(data.jobs) &&
+    data.jobs.every(
+      (job) =>
+        isPublicJob(job) &&
+        typeof (job as Record<string, unknown>).summary === "string"
+    ) &&
+    typeof data.personalized === "boolean" &&
+    typeof data.matchedCount === "number"
   )
 }
 
