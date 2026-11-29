@@ -2,12 +2,14 @@
 
 import { MapPinIcon, UsersIcon } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { DeleteJobDialog } from "@/components/dashboard/recruiter/delete-job-dialog"
 import { JobActions } from "@/components/dashboard/recruiter/job-actions"
 import { buttonVariants } from "@/components/ui/button"
 import { apiRequest } from "@/lib/api"
+import { authClient } from "@/lib/auth-client"
 import {
   formatApplicants,
   formatCompensation,
@@ -17,6 +19,7 @@ import {
   isJobResponse,
   type JobResponse,
 } from "@/lib/jobs"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 import { cn } from "@/lib/utils"
 
 const headClass =
@@ -126,51 +129,57 @@ async function loadJobs(): Promise<{ jobs: JobResponse[] } | null> {
 
 // Recruiter's own job posts with update and delete actions
 export function JobsList() {
-  const [jobs, setJobs] = useState<JobResponse[]>([])
-  const [loadState, setLoadState] = useState<"loading" | "error" | "ready">(
-    "loading"
-  )
+  const queryClient = useQueryClient()
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
+
   const [jobToDelete, setJobToDelete] = useState<JobResponse | null>(null)
 
-  function applyJobs(result: { jobs: JobResponse[] } | null) {
-    if (result === null) {
-      setLoadState("error")
-    } else {
-      setJobs(result.jobs)
-      setLoadState("ready")
-    }
-  }
-
-  useEffect(() => {
-    let cancelled = false
-    void loadJobs().then((result) => {
-      if (!cancelled) applyJobs(result)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const {
+    data: jobs = [],
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.recruiter.jobs(userId),
+    queryFn: async () => {
+      const res = await loadJobs()
+      if (!res) throw new Error("Failed to load jobs")
+      return res.jobs
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.JOB_LISTINGS,
+  })
 
   function retry() {
-    setLoadState("loading")
-    void loadJobs().then(applyJobs)
+    void refetch()
   }
 
   // The dialog already deleted the job on the server; drop it from the list
   function handleDeleted(id: string) {
-    setJobs((current) => current.filter((item) => item.id !== id))
+    queryClient.setQueryData<JobResponse[]>(
+      queryKeys.recruiter.jobs(userId),
+      (prev) => (prev ? prev.filter((item) => item.id !== id) : prev)
+    )
+    void queryClient.invalidateQueries({ queryKey: queryKeys.recruiter.all })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.admin.all })
     setJobToDelete(null)
   }
 
-  if (loadState === "loading") {
+  if (isPending && jobs.length === 0) {
     return (
-      <p role="status" className="mt-8 text-sm text-muted-foreground">
-        Loading your job posts...
-      </p>
+      <div className="mt-8 space-y-3">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="h-20 animate-pulse rounded-xl border border-border bg-card/70"
+          />
+        ))}
+      </div>
     )
   }
 
-  if (loadState === "error") {
+  if (isError) {
     return (
       <div className="mt-8 rounded-xl border border-border bg-card p-6">
         <p role="alert" className="text-sm text-destructive">

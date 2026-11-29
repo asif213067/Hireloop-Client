@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useQuery } from "@tanstack/react-query"
 import {
   CheckCircle2Icon,
   FileTextIcon,
@@ -13,11 +13,10 @@ import {
 
 import { UserAvatar } from "@/components/shared/user-avatar"
 import { Button } from "@/components/ui/button"
+import { authClient } from "@/lib/auth-client"
 import type { ApplicationStatus } from "@/lib/applications-api"
-import {
-  fetchRecruiterSummary,
-  type RecruiterSummary,
-} from "@/lib/recruiter-applications-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
+import { fetchRecruiterSummary } from "@/lib/recruiter-applications-api"
 import { cn } from "@/lib/utils"
 
 type RecruiterOverviewProps = {
@@ -105,39 +104,24 @@ function StatusPill({ status }: { status: ApplicationStatus }) {
 }
 
 export function RecruiterOverview({ name }: RecruiterOverviewProps) {
-  const [summary, setSummary] = useState<RecruiterSummary | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [retryTick, setRetryTick] = useState(0)
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
 
-  useEffect(() => {
-    let ignore = false
-
-    fetchRecruiterSummary()
-      .then((res) => {
-        if (!ignore) {
-          setSummary(res)
-          setError(res === null)
-          setLoading(false)
-        }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [retryTick])
-
-  function handleRetry() {
-    setLoading(true)
-    setError(false)
-    setRetryTick((t) => t + 1)
-  }
+  const {
+    data: summary,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.recruiter.summary(userId),
+    queryFn: async () => {
+      const res = await fetchRecruiterSummary()
+      if (!res) throw new Error("Failed to load recruiter summary")
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.DASHBOARD_LISTS,
+  })
 
   return (
     <div className="space-y-8 pb-16">
@@ -147,7 +131,7 @@ export function RecruiterOverview({ name }: RecruiterOverviewProps) {
         </h1>
       </header>
 
-      {loading ? (
+      {isPending && !summary ? (
         <div className="space-y-8">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
@@ -159,7 +143,7 @@ export function RecruiterOverview({ name }: RecruiterOverviewProps) {
           </div>
           <div className="h-64 animate-pulse rounded-xl border border-border bg-card/60" />
         </div>
-      ) : error || !summary ? (
+      ) : isError || !summary ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-6 text-center">
           <p className="text-sm font-medium text-foreground">
             Could not load recruiter overview metrics.
@@ -168,7 +152,7 @@ export function RecruiterOverview({ name }: RecruiterOverviewProps) {
             type="button"
             variant="outline"
             size="sm"
-            onClick={handleRetry}
+            onClick={() => void refetch()}
             className="mt-3"
           >
             Try again

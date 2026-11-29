@@ -1,14 +1,16 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
+import { authClient } from "@/lib/auth-client"
 import {
   fetchMyApplications,
-  type ApplicationsResponse,
   type ApplicationStatus,
 } from "@/lib/applications-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 
 type Tab = "active" | "archived"
 
@@ -65,35 +67,26 @@ function jobMeta(a: {
 }
 
 export function ApplicationsView() {
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
+
   const [tab, setTab] = useState<Tab>("active")
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<ApplicationsResponse | null>(null)
-  // The tab and page the data on screen belongs to
-  const [loadedKey, setLoadedKey] = useState("")
-  const [error, setError] = useState("")
 
-  const key = `${tab}:${page}`
-  const loading = loadedKey !== key
+  const {
+    data = null,
+    isPending,
+    error: queryError,
+  } = useQuery({
+    queryKey: queryKeys.seeker.applications(userId, { status: tab, page }),
+    queryFn: () => fetchMyApplications(tab, page),
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.DASHBOARD_LISTS,
+    placeholderData: keepPreviousData,
+  })
 
-  // State is set only after the server answers, never directly in the effect
-  useEffect(() => {
-    let cancelled = false
-    fetchMyApplications(tab, page)
-      .then((result) => {
-        if (cancelled) return
-        setData(result)
-        setError("")
-        setLoadedKey(`${tab}:${page}`)
-      })
-      .catch((e) => {
-        if (cancelled) return
-        setError(e instanceof Error ? e.message : "Something went wrong")
-        setLoadedKey(`${tab}:${page}`)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [tab, page])
+  const loading = isPending && !data
+  const error = queryError instanceof Error ? queryError.message : queryError ? "Something went wrong" : ""
 
   function switchTab(next: Tab) {
     setTab(next)

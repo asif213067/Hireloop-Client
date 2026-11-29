@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
 import {
   useSyncExternalStore,
   useState,
@@ -25,6 +26,7 @@ import {
 } from "@/components/dashboard/form-fields"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { apiRequest } from "@/lib/api"
+import { queryKeys } from "@/lib/query-config"
 import {
   CATEGORIES,
   FREQUENCIES,
@@ -207,6 +209,7 @@ type JobLoadState = "idle" | "loading" | "notFound"
 // Recruiter job posting form; posts to the Express API with a fresh JWT
 export function JobForm({ jobId }: { jobId?: string }) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const editing = jobId !== undefined
 
   const [values, setValues] = useState<JobFormValues>(INITIAL_VALUES)
@@ -299,6 +302,8 @@ export function JobForm({ jobId }: { jobId?: string }) {
     if (status === 201 || status === 200) {
       setState("success")
       setPublishing(false)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recruiter.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.all })
       return
     }
 

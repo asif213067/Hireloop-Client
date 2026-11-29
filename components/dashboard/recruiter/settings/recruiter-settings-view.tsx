@@ -1,16 +1,18 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { CompanyInfoSection } from "@/components/dashboard/recruiter/settings/company-info-section"
 import { PersonalInfoSection } from "@/components/dashboard/seeker/settings/personal/personal-info-section"
 import { RoleSection } from "@/components/dashboard/settings/role-section"
 import { Button } from "@/components/ui/button"
+import { authClient } from "@/lib/auth-client"
 import {
   fetchSeekerProfile,
   type CompanyProfile,
   type SeekerProfileData,
 } from "@/lib/profile-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 
 type RecruiterSettingsViewProps = {
   name: string
@@ -33,38 +35,32 @@ export function RecruiterSettingsView({
   email,
   image,
 }: RecruiterSettingsViewProps) {
-  const [profile, setProfile] = useState<SeekerProfileData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [retryTick, setRetryTick] = useState(0)
+  const queryClient = useQueryClient()
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
 
-  useEffect(() => {
-    let ignore = false
+  const { data: profile, isPending, isError, refetch } = useQuery({
+    queryKey: queryKeys.profile.me(userId),
+    queryFn: async () => {
+      const res = await fetchSeekerProfile()
+      if (!res) throw new Error("Failed to load profile")
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.PROFILE_SETTINGS,
+  })
 
-    fetchSeekerProfile()
-      .then((res) => {
-        if (!ignore) {
-          setProfile(res)
-          setError(res === null)
-          setLoading(false)
-        }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [retryTick])
-
-  function handleRetry() {
-    setLoading(true)
-    setError(false)
-    setRetryTick((t) => t + 1)
+  function updateCachedProfile(
+    updater: (prev: SeekerProfileData) => SeekerProfileData
+  ) {
+    if (!userId) return
+    queryClient.setQueryData<SeekerProfileData>(
+      queryKeys.profile.me(userId),
+      (prev) => (prev ? updater(prev) : prev)
+    )
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.admin.all,
+    })
   }
 
   return (
@@ -78,12 +74,12 @@ export function RecruiterSettingsView({
         </p>
       </header>
 
-      {loading ? (
+      {isPending && !profile ? (
         <div className="space-y-6">
           <div className="h-72 animate-pulse rounded-xl border border-border bg-card/60" />
           <div className="h-80 animate-pulse rounded-xl border border-border bg-card/60" />
         </div>
-      ) : error || !profile ? (
+      ) : isError || !profile ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-6 text-center">
           <p className="text-sm font-medium text-foreground">
             Could not load your settings right now.
@@ -92,7 +88,7 @@ export function RecruiterSettingsView({
             type="button"
             variant="outline"
             size="sm"
-            onClick={handleRetry}
+            onClick={() => void refetch()}
             className="mt-3"
           >
             Try again
@@ -109,16 +105,14 @@ export function RecruiterSettingsView({
             country={profile.country}
             requireEditMode
             onProfileUpdated={(next) =>
-              setProfile((prev) => (prev ? { ...prev, ...next } : prev))
+              updateCachedProfile((prev) => ({ ...prev, ...next }))
             }
           />
 
           <CompanyInfoSection
             initialCompany={profile.company ?? EMPTY_COMPANY}
             onSaved={(nextCompany) =>
-              setProfile((prev) =>
-                prev ? { ...prev, company: nextCompany } : prev
-              )
+              updateCachedProfile((prev) => ({ ...prev, company: nextCompany }))
             }
           />
 

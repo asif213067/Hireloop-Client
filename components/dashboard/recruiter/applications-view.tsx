@@ -1,17 +1,19 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { UserAvatar } from "@/components/shared/user-avatar"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { authClient } from "@/lib/auth-client"
 import type { ApplicationStatus } from "@/lib/applications-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 import {
   fetchRecruiterApplications,
   updateRecruiterApplicationStatus,
   type RecruiterApplication,
-  type RecruiterApplicationsResponse,
   type RecruiterSettableStatus,
 } from "@/lib/recruiter-applications-api"
 import { cn } from "@/lib/utils"
@@ -78,63 +80,56 @@ function StatusPill({ status }: { status: ApplicationStatus }) {
 }
 
 export function RecruiterApplicationsView() {
+  const queryClient = useQueryClient()
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
+
   const [jobId, setJobId] = useState("all")
   const [statusFilter, setStatusFilter] = useState("all")
   const [page, setPage] = useState(1)
-  const [refreshTick, setRefreshTick] = useState(0)
-
-  const [data, setData] = useState<RecruiterApplicationsResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
 
-  useEffect(() => {
-    let ignore = false
-
-    fetchRecruiterApplications({ jobId, status: statusFilter, page })
-      .then((res) => {
-        if (!ignore) {
-          setData(res)
-          setError(res === null)
-          setLoading(false)
-        }
+  const {
+    data,
+    isPending: loading,
+    isError: error,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.recruiter.applications(userId, {
+      jobId,
+      status: statusFilter,
+      page,
+    }),
+    queryFn: async () => {
+      const res = await fetchRecruiterApplications({
+        jobId,
+        status: statusFilter,
+        page,
       })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [jobId, statusFilter, page, refreshTick])
+      if (!res) throw new Error("Failed to load applications")
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.DASHBOARD_LISTS,
+    placeholderData: keepPreviousData,
+  })
 
   const handleJobChange = (nextJobId: string) => {
-    setLoading(true)
-    setError(false)
     setJobId(nextJobId)
     setPage(1)
   }
 
   const handleStatusTab = (nextStatus: string) => {
-    setLoading(true)
-    setError(false)
     setStatusFilter(nextStatus)
     setPage(1)
   }
 
   const handlePageChange = (nextPage: number) => {
-    setLoading(true)
-    setError(false)
     setPage(nextPage)
   }
 
   const handleRetry = () => {
-    setLoading(true)
-    setError(false)
-    setRefreshTick((t) => t + 1)
+    void refetch()
   }
 
   const handleStatusChange = async (
@@ -155,7 +150,11 @@ export function RecruiterApplicationsView() {
       }
 
       toast.success("Application status updated")
-      setRefreshTick((t) => t + 1)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recruiter.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.seeker.all })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.notifications.all,
+      })
     } finally {
       setUpdatingId(null)
     }

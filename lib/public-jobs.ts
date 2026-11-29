@@ -9,8 +9,8 @@ import {
   type PublicJobsResponse,
 } from "@/lib/jobs"
 
-// Time-based cache for both public endpoints
-const REVALIDATE_SECONDS = 30
+// Time-based cache for public job listings and job details (5 minutes)
+const REVALIDATE_SECONDS = 300
 
 // Base URL from the env, trimmed like lib/api.ts, or null when missing
 function getBaseUrl(): string | null {

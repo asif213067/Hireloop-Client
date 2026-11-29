@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import {
   Building2Icon,
   CalendarIcon,
@@ -14,12 +15,13 @@ import { toast } from "sonner"
 import { AdminPagination } from "@/components/dashboard/admin/admin-pagination"
 import { UserAvatar } from "@/components/shared/user-avatar"
 import { Button } from "@/components/ui/button"
+import { authClient } from "@/lib/auth-client"
 import {
   ADMIN_PAGE_SIZE,
   fetchAdminPayments,
   type AdminPaymentPlanFilter,
-  type AdminPaymentsResponse,
 } from "@/lib/admin-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 
 function formatCurrency(cents: number, currency = "usd"): string {
   return new Intl.NumberFormat("en-US", {
@@ -95,57 +97,41 @@ function PaymentStatusPill({ status }: { status: string }) {
 }
 
 export function AdminPaymentsView() {
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
+
   const [planFilter, setPlanFilter] = useState<AdminPaymentPlanFilter>("all")
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<AdminPaymentsResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [retryTick, setRetryTick] = useState(0)
 
-  useEffect(() => {
-    let ignore = false
-
-    fetchAdminPayments({
+  const { data, isPending, isError, isFetching, refetch } = useQuery({
+    queryKey: queryKeys.admin.payments(userId, {
       plan: planFilter,
       page,
       pageSize: ADMIN_PAGE_SIZE,
-    })
-      .then((res) => {
-        if (!ignore) {
-          setData(res)
-          setError(res === null)
-          setLoading(false)
-        }
+    }),
+    queryFn: async () => {
+      const res = await fetchAdminPayments({
+        plan: planFilter,
+        page,
+        pageSize: ADMIN_PAGE_SIZE,
       })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [planFilter, page, retryTick])
+      if (!res) throw new Error("Failed to load payments")
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.PAYMENTS,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    placeholderData: keepPreviousData,
+  })
 
   function handlePlanChange(next: AdminPaymentPlanFilter) {
-    setLoading(true)
-    setError(false)
     setPage(1)
     setPlanFilter(next)
   }
 
   function handlePageChange(nextPage: number) {
-    setLoading(true)
-    setError(false)
     setPage(nextPage)
-  }
-
-  function handleRetry() {
-    setLoading(true)
-    setError(false)
-    setRetryTick((t) => t + 1)
   }
 
   function handleExportCsv() {
@@ -194,7 +180,7 @@ export function AdminPaymentsView() {
         </p>
       </header>
 
-      {loading && !data ? (
+      {isPending && !data ? (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -206,7 +192,7 @@ export function AdminPaymentsView() {
           </div>
           <div className="h-72 animate-pulse rounded-xl border border-border bg-card/60" />
         </div>
-      ) : error || !data || !summary ? (
+      ) : isError || !data || !summary ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-6 text-center">
           <p className="text-sm font-medium text-foreground">
             Could not load payments right now.
@@ -215,7 +201,7 @@ export function AdminPaymentsView() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={handleRetry}
+            onClick={() => void refetch()}
             className="mt-3"
           >
             Try again
@@ -277,7 +263,7 @@ export function AdminPaymentsView() {
                 <Button
                   type="button"
                   onClick={handleExportCsv}
-                  disabled={loading || transactions.length === 0}
+                  disabled={isPending || transactions.length === 0}
                   className="h-9 rounded-lg bg-white px-3.5 text-xs font-semibold text-black hover:bg-white/90"
                 >
                   <DownloadIcon aria-hidden className="mr-1.5 size-3.5" />
@@ -354,7 +340,7 @@ export function AdminPaymentsView() {
             <AdminPagination
               pagination={data.pagination}
               onPageChange={handlePageChange}
-              disabled={loading}
+              disabled={isFetching}
             />
           </section>
         </>

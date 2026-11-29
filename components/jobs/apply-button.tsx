@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { authClient } from "@/lib/auth-client"
@@ -11,6 +12,7 @@ import {
   checkApplied,
   type ApplyResult,
 } from "@/lib/applications-api"
+import { queryKeys } from "@/lib/query-config"
 
 const buttonClass =
   "inline-flex w-full items-center justify-center rounded-lg bg-primary text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50 sm:w-auto"
@@ -26,6 +28,7 @@ export function ApplyButton({
 }) {
   const { data: session, isPending } = authClient.useSession()
   const router = useRouter()
+  const queryClient = useQueryClient()
   const [applied, setApplied] = useState(false)
   const [sending, setSending] = useState(false)
 
@@ -52,6 +55,11 @@ export function ApplyButton({
       case "applied":
         setApplied(true)
         toast.success("Application sent", { description: jobTitle })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.seeker.all })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.recruiter.all })
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.notifications.all,
+        })
         return
       case "already-applied":
         setApplied(true)

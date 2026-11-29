@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   BriefcaseIcon,
   Building2Icon,
@@ -17,17 +18,18 @@ import { AdminPagination } from "@/components/dashboard/admin/admin-pagination"
 import { UserAvatar } from "@/components/shared/user-avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { authClient } from "@/lib/auth-client"
 import {
   ADMIN_PAGE_SIZE,
   fetchAdminCompanies,
   fetchAdminCompanyDetail,
   updateAdminUserStatus,
-  type AdminCompaniesResponse,
   type AdminCompanyDetail,
   type AdminCompanyItem,
   type AdminCompanyStatusFilter,
 } from "@/lib/admin-api"
 import { COMPANY_INDUSTRIES } from "@/lib/profile-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -65,16 +67,16 @@ function CompanyStatCard({
 }
 
 export function AdminCompaniesView() {
+  const queryClient = useQueryClient()
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
+
   const [searchInput, setSearchInput] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] =
     useState<AdminCompanyStatusFilter>("all")
   const [industryFilter, setIndustryFilter] = useState("all")
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<AdminCompaniesResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [retryTick, setRetryTick] = useState(0)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const [detailOpen, setDetailOpen] = useState(false)
@@ -89,63 +91,54 @@ export function AdminCompaniesView() {
     return () => clearTimeout(timer)
   }, [searchInput])
 
-  useEffect(() => {
-    let ignore = false
-
-    fetchAdminCompanies({
+  const { data, isPending, isError, isFetching, refetch } = useQuery({
+    queryKey: queryKeys.admin.companies(userId, {
       q: searchQuery,
       status: statusFilter,
       industry: industryFilter,
       page,
       pageSize: ADMIN_PAGE_SIZE,
-    })
-      .then((res) => {
-        if (!ignore) {
-          setData(res)
-          setError(res === null)
-          setLoading(false)
-        }
+    }),
+    queryFn: async () => {
+      const res = await fetchAdminCompanies({
+        q: searchQuery,
+        status: statusFilter,
+        industry: industryFilter,
+        page,
+        pageSize: ADMIN_PAGE_SIZE,
       })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [searchQuery, statusFilter, industryFilter, page, retryTick])
+      if (!res) throw new Error("Failed to load companies")
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.DASHBOARD_LISTS,
+    placeholderData: keepPreviousData,
+  })
 
   function handleStatusChange(next: AdminCompanyStatusFilter) {
-    setLoading(true)
-    setError(false)
     setPage(1)
     setStatusFilter(next)
   }
 
   function handleIndustryChange(next: string) {
-    setLoading(true)
-    setError(false)
     setPage(1)
     setIndustryFilter(next)
   }
 
   function handlePageChange(nextPage: number) {
-    setLoading(true)
-    setError(false)
     setPage(nextPage)
-  }
-
-  function handleRetry() {
-    setLoading(true)
-    setError(false)
-    setRetryTick((t) => t + 1)
   }
 
   async function handleViewCompany(companyId: string) {
     setDetailOpen(true)
+    const cached = queryClient.getQueryData<AdminCompanyDetail>(
+      queryKeys.admin.companyDetail(userId, companyId)
+    )
+    if (cached) {
+      setDetail(cached)
+      setDetailLoading(false)
+      return
+    }
     setDetailLoading(true)
     setDetail(null)
     const res = await fetchAdminCompanyDetail(companyId)
@@ -155,6 +148,10 @@ export function AdminCompaniesView() {
       toast.error("Could not load company details.")
       return
     }
+    queryClient.setQueryData(
+      queryKeys.admin.companyDetail(userId, companyId),
+      res
+    )
     setDetail(res)
   }
 
@@ -173,7 +170,7 @@ export function AdminCompaniesView() {
           ? `Suspended ${company.name}`
           : `Activated ${company.name}`
       )
-      setRetryTick((t) => t + 1)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.all })
     } finally {
       setBusyId(null)
     }
@@ -193,7 +190,7 @@ export function AdminCompaniesView() {
         </p>
       </header>
 
-      {loading && !data ? (
+      {isPending && !data ? (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -205,7 +202,7 @@ export function AdminCompaniesView() {
           </div>
           <div className="h-72 animate-pulse rounded-xl border border-border bg-card/60" />
         </div>
-      ) : error || !data || !summary ? (
+      ) : isError || !data || !summary ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-6 text-center">
           <p className="text-sm font-medium text-foreground">
             Could not load companies right now.
@@ -214,7 +211,7 @@ export function AdminCompaniesView() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={handleRetry}
+            onClick={() => void refetch()}
             className="mt-3"
           >
             Try again
@@ -419,7 +416,7 @@ export function AdminCompaniesView() {
             <AdminPagination
               pagination={data.pagination}
               onPageChange={handlePageChange}
-              disabled={loading || busyId !== null}
+              disabled={isFetching || busyId !== null}
             />
           </section>
         </>

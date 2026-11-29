@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import {
   BookmarkIcon,
   ChevronDownIcon,
@@ -21,6 +22,7 @@ import {
   type SavedJobsResponse,
 } from "@/lib/saved-jobs-api"
 import { formatCompensation } from "@/lib/jobs"
+import { queryKeys } from "@/lib/query-config"
 
 const cardClass = "rounded-xl border border-border bg-card p-4"
 const chipClass =
@@ -234,6 +236,7 @@ function SavedJobCard({
 
 // Saved jobs page for seekers
 export function SavedJobsView() {
+  const queryClient = useQueryClient()
   const [jobs, setJobs] = useState<SavedJob[]>([])
   const [stats, setStats] = useState<SavedJobsResponse["stats"] | null>(null)
   const [page, setPage] = useState(1)
@@ -293,6 +296,7 @@ export function SavedJobsView() {
               current.closingSoon - (job.closingSoon && !job.closed ? 1 : 0),
           }
     )
+    void queryClient.invalidateQueries({ queryKey: queryKeys.seeker.all })
   }
 
   return (

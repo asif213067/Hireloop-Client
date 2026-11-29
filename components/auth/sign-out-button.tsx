@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
 import { LoaderCircleIcon, LogOutIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -29,6 +30,7 @@ export function SignOutButton({
   sheet = false,
 }: SignOutButtonProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const [pending, setPending] = useState(false)
 
   async function handleClick() {
@@ -37,6 +39,7 @@ export function SignOutButton({
     await authClient.signOut({
       fetchOptions: {
         onSuccess: () => {
+          queryClient.clear()
           router.push("/")
           router.refresh()
         },

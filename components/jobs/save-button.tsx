@@ -1,11 +1,13 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { BookmarkIcon } from "lucide-react"
 import Link from "next/link"
 import { toast } from "sonner"
 
 import { authClient } from "@/lib/auth-client"
+import { queryKeys } from "@/lib/query-config"
 import { isRole, type Role } from "@/lib/roles"
 import { fetchSavedJobIds, saveJob, unsaveJob } from "@/lib/saved-jobs-api"
 
@@ -23,6 +25,7 @@ type SaveButtonProps = {
 
 // Square bookmark toggle; a saved job stays visibly saved for later visits
 export function SaveButton({ jobId, initialSaved, onToggle }: SaveButtonProps) {
+  const queryClient = useQueryClient()
   const { data: session, isPending } = authClient.useSession()
   const [loadedSaved, setLoadedSaved] = useState(false)
   const [override, setOverride] = useState<boolean | null>(null)
@@ -84,6 +87,7 @@ export function SaveButton({ jobId, initialSaved, onToggle }: SaveButtonProps) {
         toast.success("Job saved")
         onToggle?.(true)
       }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.seeker.all })
     } catch (e) {
       toast.error(
         e instanceof Error

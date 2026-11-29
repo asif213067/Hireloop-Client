@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { BriefcaseIcon, ShieldIcon, UserIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -23,8 +24,8 @@ import {
   updateAdminUserStatus,
   type AdminUserItem,
   type AdminUserRoleFilter,
-  type AdminUsersResponse,
 } from "@/lib/admin-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 
 function formatJoinDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -101,55 +102,43 @@ function SummaryCard({
 }
 
 export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
+  const queryClient = useQueryClient()
   const [roleFilter, setRoleFilter] = useState<AdminUserRoleFilter>("all")
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<AdminUsersResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [retryTick, setRetryTick] = useState(0)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AdminUserItem | null>(null)
 
-  useEffect(() => {
-    let ignore = false
-
-    fetchAdminUsers({ role: roleFilter, page, pageSize: ADMIN_PAGE_SIZE })
-      .then((res) => {
-        if (!ignore) {
-          setData(res)
-          setError(res === null)
-          setLoading(false)
-        }
+  const { data, isPending, isError, isFetching, refetch } = useQuery({
+    queryKey: queryKeys.admin.users(currentUserId, {
+      role: roleFilter,
+      page,
+      pageSize: ADMIN_PAGE_SIZE,
+    }),
+    queryFn: async () => {
+      const res = await fetchAdminUsers({
+        role: roleFilter,
+        page,
+        pageSize: ADMIN_PAGE_SIZE,
       })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [roleFilter, page, retryTick])
+      if (!res) throw new Error("Failed to load users")
+      return res
+    },
+    enabled: Boolean(currentUserId),
+    staleTime: CACHE_TIMES.DASHBOARD_LISTS,
+    placeholderData: keepPreviousData,
+  })
 
   function handleRoleFilterChange(next: AdminUserRoleFilter) {
-    setLoading(true)
-    setError(false)
     setPage(1)
     setRoleFilter(next)
   }
 
   function handlePageChange(nextPage: number) {
-    setLoading(true)
-    setError(false)
     setPage(nextPage)
   }
 
-  function handleRetry() {
-    setLoading(true)
-    setError(false)
-    setRetryTick((t) => t + 1)
+  function invalidateUsersRelated() {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.admin.all })
   }
 
   function handleExportList() {
@@ -193,7 +182,7 @@ export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
         return
       }
       toast.success(`Updated ${user.name} to ${nextRole}`)
-      setRetryTick((t) => t + 1)
+      invalidateUsersRelated()
     } finally {
       setBusyId(null)
     }
@@ -212,7 +201,7 @@ export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
       toast.success(
         nextSuspended ? `Suspended ${user.name}` : `Activated ${user.name}`
       )
-      setRetryTick((t) => t + 1)
+      invalidateUsersRelated()
     } finally {
       setBusyId(null)
     }
@@ -229,7 +218,7 @@ export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
       }
       toast.success(`Deleted ${deleteTarget.name}`)
       setDeleteTarget(null)
-      setRetryTick((t) => t + 1)
+      invalidateUsersRelated()
     } finally {
       setBusyId(null)
     }
@@ -274,7 +263,7 @@ export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
           <Button
             type="button"
             onClick={handleExportList}
-            disabled={loading || users.length === 0}
+            disabled={isPending || users.length === 0}
             className="h-10 rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-white/90"
           >
             Export List
@@ -282,7 +271,7 @@ export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
         </div>
       </header>
 
-      {loading ? (
+      {isPending && !data ? (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -294,7 +283,7 @@ export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
           </div>
           <div className="h-72 animate-pulse rounded-xl border border-border bg-card/60" />
         </div>
-      ) : error || !data || !summary ? (
+      ) : isError || !data || !summary ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-6 text-center">
           <p className="text-sm font-medium text-foreground">
             Could not load users right now.
@@ -303,7 +292,7 @@ export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
             type="button"
             variant="outline"
             size="sm"
-            onClick={handleRetry}
+            onClick={() => void refetch()}
             className="mt-3"
           >
             Try again
@@ -444,7 +433,7 @@ export function AdminUsersView({ currentUserId }: { currentUserId: string }) {
             <AdminPagination
               pagination={data.pagination}
               onPageChange={handlePageChange}
-              disabled={loading || busyId !== null}
+              disabled={isFetching || busyId !== null}
             />
           </section>
         </>

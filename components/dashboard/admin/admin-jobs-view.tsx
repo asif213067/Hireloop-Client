@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ClockIcon,
   EyeIcon,
@@ -22,15 +23,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { authClient } from "@/lib/auth-client"
 import {
   ADMIN_PAGE_SIZE,
   deleteAdminJob,
   fetchAdminJobs,
   type AdminJobItem,
   type AdminJobStatusFilter,
-  type AdminJobsResponse,
 } from "@/lib/admin-api"
 import { CATEGORIES, getJobTypeLabel } from "@/lib/jobs"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 import { cn } from "@/lib/utils"
 
 function formatDate(iso: string): string {
@@ -69,68 +71,50 @@ function JobStatCard({
 }
 
 export function AdminJobsView() {
+  const queryClient = useQueryClient()
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
+
   const [statusFilter, setStatusFilter] = useState<AdminJobStatusFilter>("all")
   const [categoryFilter, setCategoryFilter] = useState<string>("all")
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<AdminJobsResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [retryTick, setRetryTick] = useState(0)
   const [deleteTarget, setDeleteTarget] = useState<AdminJobItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  useEffect(() => {
-    let ignore = false
-
-    fetchAdminJobs({
+  const { data, isPending, isError, isFetching, refetch } = useQuery({
+    queryKey: queryKeys.admin.jobs(userId, {
       status: statusFilter,
       category: categoryFilter,
       page,
       pageSize: ADMIN_PAGE_SIZE,
-    })
-      .then((res) => {
-        if (!ignore) {
-          setData(res)
-          setError(res === null)
-          setLoading(false)
-        }
+    }),
+    queryFn: async () => {
+      const res = await fetchAdminJobs({
+        status: statusFilter,
+        category: categoryFilter,
+        page,
+        pageSize: ADMIN_PAGE_SIZE,
       })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [statusFilter, categoryFilter, page, retryTick])
+      if (!res) throw new Error("Failed to load jobs")
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.JOB_LISTINGS,
+    placeholderData: keepPreviousData,
+  })
 
   function handleStatusChange(next: AdminJobStatusFilter) {
-    setLoading(true)
-    setError(false)
     setPage(1)
     setStatusFilter(next)
   }
 
   function handleCategoryChange(next: string) {
-    setLoading(true)
-    setError(false)
     setPage(1)
     setCategoryFilter(next)
   }
 
   function handlePageChange(nextPage: number) {
-    setLoading(true)
-    setError(false)
     setPage(nextPage)
-  }
-
-  function handleRetry() {
-    setLoading(true)
-    setError(false)
-    setRetryTick((t) => t + 1)
   }
 
   async function handleConfirmDelete() {
@@ -144,7 +128,7 @@ export function AdminJobsView() {
       }
       toast.success(`Deleted "${deleteTarget.title}"`)
       setDeleteTarget(null)
-      setRetryTick((t) => t + 1)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.all })
     } finally {
       setDeleting(false)
     }
@@ -165,7 +149,7 @@ export function AdminJobsView() {
         </p>
       </header>
 
-      {loading ? (
+      {isPending && !data ? (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -177,7 +161,7 @@ export function AdminJobsView() {
           </div>
           <div className="h-72 animate-pulse rounded-xl border border-border bg-card/60" />
         </div>
-      ) : error || !data || !summary ? (
+      ) : isError || !data || !summary ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-6 text-center">
           <p className="text-sm font-medium text-foreground">
             Could not load jobs right now.
@@ -186,7 +170,7 @@ export function AdminJobsView() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={handleRetry}
+            onClick={() => void refetch()}
             className="mt-3"
           >
             Try again
@@ -397,7 +381,7 @@ export function AdminJobsView() {
             <AdminPagination
               pagination={data.pagination}
               onPageChange={handlePageChange}
-              disabled={loading || deleting}
+              disabled={isFetching || deleting}
             />
           </section>
         </>

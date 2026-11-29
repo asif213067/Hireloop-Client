@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useQuery } from "@tanstack/react-query"
 import {
   BookmarkIcon,
   CalendarCheckIcon,
@@ -12,17 +12,13 @@ import {
 
 import { Button } from "@/components/ui/button"
 import { StatCard } from "@/components/dashboard/stat-card"
+import { authClient } from "@/lib/auth-client"
 import {
   fetchSeekerSummary,
   type ActivityItem,
   type ApplicationStatus,
-  type SeekerSummary,
 } from "@/lib/applications-api"
-
-type State =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; summary: SeekerSummary }
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 
 const STATUS_LABEL: Record<ApplicationStatus, string> = {
   applied: "Applied",
@@ -105,48 +101,50 @@ function ActivityRow({ item }: { item: ActivityItem }) {
 }
 
 export function SeekerOverview() {
-  const [state, setState] = useState<State>({ status: "loading" })
-  const [attempt, setAttempt] = useState(0)
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
 
-  // State is set only after the server answers, never directly in the effect
-  useEffect(() => {
-    let cancelled = false
-    fetchSeekerSummary().then((summary) => {
-      if (cancelled) return
-      setState(summary ? { status: "ready", summary } : { status: "error" })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [attempt])
+  const { data: summary, isPending, isError, refetch } = useQuery({
+    queryKey: queryKeys.seeker.summary(userId),
+    queryFn: async () => {
+      const res = await fetchSeekerSummary()
+      if (!res) throw new Error("Failed to load seeker summary")
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.DASHBOARD_LISTS,
+  })
 
-  function retry() {
-    setState({ status: "loading" })
-    setAttempt((n) => n + 1)
-  }
-
-  if (state.status === "loading") {
+  if (isPending && !summary) {
     return (
-      <p role="status" className="text-sm text-muted-foreground">
-        Loading your dashboard...
-      </p>
+      <div className="space-y-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-32 animate-pulse rounded-xl border border-border bg-card/70"
+            />
+          ))}
+        </div>
+        <div className="h-56 animate-pulse rounded-xl border border-border bg-card/70" />
+      </div>
     )
   }
 
-  if (state.status === "error") {
+  if (isError || !summary) {
     return (
       <div className="space-y-3">
         <p role="alert" className="text-sm text-destructive">
           Could not load your dashboard. Please try again.
         </p>
-        <Button variant="outline" className="h-11" onClick={retry}>
+        <Button variant="outline" className="h-11" onClick={() => void refetch()}>
           Try again
         </Button>
       </div>
     )
   }
 
-  const { stats, recent } = state.summary
+  const { stats, recent } = summary
 
   return (
     <div className="space-y-8">

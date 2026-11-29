@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import {
   BriefcaseIcon,
   Building2Icon,
@@ -15,10 +15,9 @@ import { toast } from "sonner"
 
 import { UserAvatar } from "@/components/shared/user-avatar"
 import { Button } from "@/components/ui/button"
-import {
-  fetchAdminOverview,
-  type AdminOverviewData,
-} from "@/lib/admin-api"
+import { authClient } from "@/lib/auth-client"
+import { fetchAdminOverview } from "@/lib/admin-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
 
@@ -99,39 +98,25 @@ function TransactionStatus({ status }: { status: string }) {
 }
 
 export function AdminOverview() {
-  const [data, setData] = useState<AdminOverviewData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [retryTick, setRetryTick] = useState(0)
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
 
-  useEffect(() => {
-    let ignore = false
-
-    fetchAdminOverview()
-      .then((res) => {
-        if (!ignore) {
-          setData(res)
-          setError(res === null)
-          setLoading(false)
-        }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [retryTick])
-
-  function handleRetry() {
-    setLoading(true)
-    setError(false)
-    setRetryTick((t) => t + 1)
-  }
+  const {
+    data,
+    isPending,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.admin.overview(userId),
+    queryFn: async () => {
+      const res = await fetchAdminOverview()
+      if (!res) throw new Error("Failed to load admin overview")
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.ADMIN_OVERVIEW,
+  })
 
   function handleExportReport() {
     if (!data) return
@@ -163,7 +148,7 @@ export function AdminOverview() {
     toast.success("Admin report exported")
   }
 
-  if (loading) {
+  if (isPending && !data) {
     return (
       <div className="space-y-6">
         <div className="h-14 animate-pulse rounded-xl bg-card/60" />
@@ -180,7 +165,7 @@ export function AdminOverview() {
     )
   }
 
-  if (error || !data) {
+  if (isError || !data) {
     return (
       <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-6 text-center">
         <p className="text-sm font-medium text-foreground">
@@ -190,7 +175,7 @@ export function AdminOverview() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={handleRetry}
+          onClick={() => void refetch()}
           className="mt-3"
         >
           Try again
@@ -210,6 +195,7 @@ export function AdminOverview() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Real-time platform performance and growth metrics.
+            {isFetching && !isPending ? " • Refreshing…" : ""}
           </p>
         </div>
 

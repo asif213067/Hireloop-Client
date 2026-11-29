@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import {
   AlertCircle,
@@ -18,12 +19,14 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { authClient } from "@/lib/auth-client"
 import {
   cancelSubscription,
   fetchBillingHistory,
   reactivateSubscription,
   type BillingSummaryResponse,
 } from "@/lib/payments-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 
 const FREE_APPLICATION_LIMIT = 7
 
@@ -63,15 +66,15 @@ function formatFullDateTime(isoDateString?: string | null) {
 }
 
 export function SeekerBillingView() {
-  const [data, setData] = useState<BillingSummaryResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState(false)
+  const queryClient = useQueryClient()
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
+
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [confirmingCancel, setConfirmingCancel] = useState(false)
   const [pendingAction, setPendingAction] = useState<
     "cancel" | "reactivate" | null
   >(null)
-  const [confirmingCancel, setConfirmingCancel] = useState(false)
   const [showSwitchInfo, setShowSwitchInfo] = useState(false)
   const [showRefundInfo, setShowRefundInfo] = useState(false)
   const [actionFeedback, setActionFeedback] = useState<{
@@ -79,44 +82,28 @@ export function SeekerBillingView() {
     text: string
   } | null>(null)
 
-  // Standard React effect pattern without synchronous setState in effect body
-  useEffect(() => {
-    let ignore = false
-
-    fetchBillingHistory()
-      .then((res) => {
-        if (!ignore) {
-          setData(res)
-          setError(res === null)
-          setNowMs(Date.now())
-          setLoading(false)
-        }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setError(true)
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [])
+  const {
+    data = null,
+    isPending: loading,
+    isError: error,
+    isFetching: refreshing,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.seeker.billing(userId),
+    queryFn: async () => {
+      const res = await fetchBillingHistory()
+      if (!res) throw new Error("Failed to load billing history")
+      setNowMs(Date.now())
+      return res
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.PAYMENTS,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
 
   const handleRefresh = async () => {
-    setRefreshing(true)
-    setError(false)
-    try {
-      const res = await fetchBillingHistory()
-      setData(res)
-      setError(res === null)
-      setNowMs(Date.now())
-    } catch {
-      setError(true)
-    } finally {
-      setRefreshing(false)
-    }
+    await refetch()
   }
 
   const subscription = data?.subscription
@@ -136,9 +123,14 @@ export function SeekerBillingView() {
     try {
       const result = await cancelSubscription()
       if (result.ok && result.subscription) {
-        setData((prev) =>
-          prev ? { ...prev, subscription: result.subscription! } : prev
+        queryClient.setQueryData<BillingSummaryResponse>(
+          queryKeys.seeker.billing(userId),
+          (prev) =>
+            prev ? { ...prev, subscription: result.subscription! } : prev
         )
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.notifications.all,
+        })
         setConfirmingCancel(false)
         setActionFeedback({
           type: "success",
@@ -164,9 +156,14 @@ export function SeekerBillingView() {
     try {
       const result = await reactivateSubscription()
       if (result.ok && result.subscription) {
-        setData((prev) =>
-          prev ? { ...prev, subscription: result.subscription! } : prev
+        queryClient.setQueryData<BillingSummaryResponse>(
+          queryKeys.seeker.billing(userId),
+          (prev) =>
+            prev ? { ...prev, subscription: result.subscription! } : prev
         )
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.notifications.all,
+        })
         setConfirmingCancel(false)
         setActionFeedback({
           type: "success",

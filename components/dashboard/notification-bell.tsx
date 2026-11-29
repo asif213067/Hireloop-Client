@@ -1,12 +1,14 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { BellIcon, CheckCheckIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { authClient } from "@/lib/auth-client"
 import {
   deleteNotification,
   fetchNotifications,
@@ -14,7 +16,9 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   type NotificationItem,
+  type NotificationsResponse,
 } from "@/lib/notifications-api"
+import { CACHE_TIMES, queryKeys } from "@/lib/query-config"
 import { cn } from "@/lib/utils"
 
 function formatRelativeTime(iso: string): string {
@@ -37,44 +41,40 @@ function formatRelativeTime(iso: string): string {
 
 export function NotificationBell() {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const { data: session } = authClient.useSession()
+  const userId = session?.user?.id ?? ""
 
   const [open, setOpen] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
-  const [items, setItems] = useState<NotificationItem[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(false)
   const [markingAll, setMarkingAll] = useState(false)
 
-  const loadUnreadCount = useCallback(async () => {
-    const count = await fetchUnreadNotificationCount()
-    if (count !== null) {
-      setUnreadCount(count)
-    }
-  }, [])
+  const unreadQuery = useQuery({
+    queryKey: queryKeys.notifications.unreadCount(userId),
+    queryFn: async () => {
+      const count = await fetchUnreadNotificationCount()
+      if (count === null) throw new Error("Failed to load unread count")
+      return count
+    },
+    enabled: Boolean(userId),
+    staleTime: CACHE_TIMES.NOTIFICATIONS_UNREAD,
+    refetchOnWindowFocus: true,
+  })
 
-  const loadList = useCallback(async () => {
-    setLoading(true)
-    setError(false)
-    const res = await fetchNotifications(1, 15)
-    setLoading(false)
-    if (!res) {
-      setError(true)
-      return
-    }
-    setItems(res.notifications)
-    setUnreadCount(res.unreadCount)
-  }, [])
+  const listQuery = useQuery({
+    queryKey: queryKeys.notifications.list(userId, { page: 1, limit: 15 }),
+    queryFn: async () => {
+      const res = await fetchNotifications(1, 15)
+      if (!res) throw new Error("Failed to load notifications")
+      return res
+    },
+    enabled: Boolean(userId) && open,
+    staleTime: CACHE_TIMES.NOTIFICATIONS_LIST,
+  })
 
-  useEffect(() => {
-    void loadUnreadCount()
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadUnreadCount()
-      }
-    }, 45000)
-    return () => clearInterval(timer)
-  }, [loadUnreadCount])
+  const unreadCount =
+    listQuery.data?.unreadCount ?? unreadQuery.data ?? 0
+  const items = listQuery.data?.notifications ?? []
 
   useEffect(() => {
     if (!open) return
@@ -105,13 +105,15 @@ export function NotificationBell() {
   function handleToggle() {
     const nextOpen = !open
     setOpen(nextOpen)
-    if (nextOpen) {
-      void loadList()
+    if (nextOpen && userId) {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.notifications.list(userId, { page: 1, limit: 15 }),
+      })
     }
   }
 
   async function handleMarkAllRead() {
-    if (markingAll || unreadCount === 0) return
+    if (markingAll || unreadCount === 0 || !userId) return
     setMarkingAll(true)
     const ok = await markAllNotificationsRead()
     setMarkingAll(false)
@@ -119,21 +121,50 @@ export function NotificationBell() {
       toast.error("Could not mark notifications as read.")
       return
     }
-    setItems((prev) => prev.map((item) => ({ ...item, isRead: true })))
-    setUnreadCount(0)
+    queryClient.setQueryData<number>(
+      queryKeys.notifications.unreadCount(userId),
+      0
+    )
+    queryClient.setQueryData<NotificationsResponse>(
+      queryKeys.notifications.list(userId, { page: 1, limit: 15 }),
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              unreadCount: 0,
+              notifications: prev.notifications.map((entry) => ({
+                ...entry,
+                isRead: true,
+              })),
+            }
+          : prev
+    )
   }
 
   async function handleItemClick(item: NotificationItem) {
-    if (!item.isRead) {
-      setItems((prev) =>
-        prev.map((entry) =>
-          entry.id === item.id ? { ...entry, isRead: true } : entry
-        )
+    if (!item.isRead && userId) {
+      queryClient.setQueryData<number>(
+        queryKeys.notifications.unreadCount(userId),
+        (prev) => Math.max(0, (prev ?? unreadCount) - 1)
       )
-      setUnreadCount((c) => Math.max(0, c - 1))
+      queryClient.setQueryData<NotificationsResponse>(
+        queryKeys.notifications.list(userId, { page: 1, limit: 15 }),
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                unreadCount: Math.max(0, prev.unreadCount - 1),
+                notifications: prev.notifications.map((entry) =>
+                  entry.id === item.id ? { ...entry, isRead: true } : entry
+                ),
+              }
+            : prev
+      )
       const ok = await markNotificationRead(item.id)
       if (!ok) {
-        void loadUnreadCount()
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.notifications.all,
+        })
       }
     }
     setOpen(false)
@@ -147,15 +178,33 @@ export function NotificationBell() {
     item: NotificationItem
   ) {
     event.stopPropagation()
+    if (!userId) return
     const ok = await deleteNotification(item.id)
     if (!ok) {
       toast.error("Could not remove notification.")
       return
     }
-    setItems((prev) => prev.filter((entry) => entry.id !== item.id))
     if (!item.isRead) {
-      setUnreadCount((c) => Math.max(0, c - 1))
+      queryClient.setQueryData<number>(
+        queryKeys.notifications.unreadCount(userId),
+        (prev) => Math.max(0, (prev ?? unreadCount) - 1)
+      )
     }
+    queryClient.setQueryData<NotificationsResponse>(
+      queryKeys.notifications.list(userId, { page: 1, limit: 15 }),
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              unreadCount: item.isRead
+                ? prev.unreadCount
+                : Math.max(0, prev.unreadCount - 1),
+              notifications: prev.notifications.filter(
+                (entry) => entry.id !== item.id
+              ),
+            }
+          : prev
+    )
   }
 
   const badgeLabel = unreadCount > 9 ? "9+" : String(unreadCount)
@@ -207,7 +256,7 @@ export function NotificationBell() {
 
             <button
               type="button"
-              onClick={handleMarkAllRead}
+              onClick={() => void handleMarkAllRead()}
               disabled={markingAll || unreadCount === 0}
               className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:cursor-default disabled:opacity-40"
             >
@@ -219,7 +268,7 @@ export function NotificationBell() {
           <Separator />
 
           <div className="max-h-96 overflow-y-auto overscroll-contain">
-            {loading ? (
+            {listQuery.isPending ? (
               <div className="space-y-2 p-3">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <div
@@ -228,7 +277,7 @@ export function NotificationBell() {
                   />
                 ))}
               </div>
-            ) : error ? (
+            ) : listQuery.isError ? (
               <div className="p-6 text-center">
                 <p className="text-xs text-muted-foreground">
                   Could not load notifications right now.
@@ -237,7 +286,7 @@ export function NotificationBell() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => void loadList()}
+                  onClick={() => void listQuery.refetch()}
                   className="mt-2.5 h-8 text-xs"
                 >
                   Retry
