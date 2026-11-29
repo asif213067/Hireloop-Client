@@ -13,7 +13,7 @@ The **HireLoop Client** is a modern, dark-themed Next.js App Router frontend for
 
 ## Project Links
 
-- **Live Site:** [HireLoop](https://hireloop.vercel.app/)
+- **Live Site:** [HireLoop](https://hireloop-by-asif.vercel.app/)
 - **Server Repository:** [HireLoop Server](https://github.com/asif213067/Hireloop-Server)
 
 ---
